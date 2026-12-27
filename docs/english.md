@@ -2,7 +2,11 @@
 
 Use the desktop panel and a Streamable HTTP MCP client to control one FT232R adapter. Both use the same device handle. The panel shows pin levels and the most recent MCP read, MCP write and local write separately.
 
-**Preview status.** Simulated driver and HTTP tests pass. Windows startup, tray behavior and electrical levels still need on-device validation. The desktop interface is in Chinese.
+**[Download the Windows x64 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/preview-2/ftdi-gpio-mcp-win64.zip)** · [Releases and checksums](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
+
+Extract the entire ZIP and run `FTDI-GPIO-MCP.exe` with the `runtime` directory beside it. Python is bundled.
+
+**Preview status.** Simulated driver and HTTP tests pass. The Windows build and mock tests run on GitHub Actions. Tray behavior and electrical levels still need on-device validation. The desktop interface is in Chinese.
 
 ## Hardware
 
@@ -23,6 +27,12 @@ Select **模拟设备** (mock device), check TXD under **输出引脚** (outputs
 - Call `gpio_write` with `{"pin":"TXD","level":1}` to request a high level. Only configured outputs accept writes.
 - Call `gpio_read` with `{}` to sample all eight lines. Mock inputs stay low.
 - Closing the window hides it. Double-click the tray icon to restore it. Stop the service before changing settings.
+
+## Optional GPIO aliases
+
+Stop the service, enter an English alias next to a pin and click **保存并启动**. Names start blank and are saved per device serial number. The mock profile is separate. Use up to 32 ASCII letters, digits or underscores, starting with a letter. Names are case-insensitive and cannot collide with other aliases or original pin names.
+
+If TXD is an output named `update`, both `{"pin":"update","level":1}` and `{"pin":"TXD","level":1}` work with `gpio_write`. Tool descriptions list the active mappings and directions. `gpio_read` returns the mapping in `aliases` and keeps physical names in `levels`. Naming an input never enables writes. Reconnect clients that cache tool descriptions after changing aliases.
 
 ## Connect an FT232R
 

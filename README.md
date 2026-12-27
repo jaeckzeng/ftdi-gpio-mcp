@@ -4,9 +4,13 @@
 
 用同一个 Windows 桌面程序手动控制 FT232R，或让支持 MCP 的客户端读写引脚。比如，电脑接着两块 USB 转串口板时，可以保留一块接收调试日志，另一块用作 GPIO。先按序列号排除调试板，再选择 GPIO 板。
 
+**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/preview-2/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
+
+完整解压后双击 `FTDI-GPIO-MCP.exe`，保留同目录的 `runtime` 文件夹。无需另外安装 Python。请先用模拟设备试运行。
+
 [快速开始](#快速开始) · [连接硬件](#连接硬件) · [MCP 接口](#mcp-接口) · [English guide](docs/english.md)
 
-> **预览版** · 目标环境为 Windows 10/11 x64 和 FT232R。模拟驱动和 HTTP 测试通过，Windows 真机、系统托盘及物理电平尚待验证。
+> **预览版** · 目标环境为 Windows 10/11 x64 和 FT232R。Windows 自动构建及模拟测试已通过，桌面交互和 FT232R 实物电平尚待真机验证。
 
 ![FTDI GPIO MCP 桌面面板，左侧是设备和 HTTP 设置，右侧是引脚控制和操作记录](docs/desktop.png)
 
@@ -21,7 +25,7 @@
 
 ## 快速开始
 
-安装 Python 3.12 x64，在 PowerShell 中执行以下命令。模拟模式不需要 FTDI 驱动或开发板。
+使用便携版可以直接跳到下方第 1 步。若要从源码运行，安装 Python 3.12 x64，在 PowerShell 中执行以下命令。模拟模式不需要 FTDI 驱动或开发板。
 
 ```powershell
 git clone https://github.com/jaeckzeng/ftdi-gpio-mcp.git
@@ -35,12 +39,25 @@ py -3.12 -m venv .venv
 2. 保持默认的本机监听地址，点击「保存并启动」。在右侧点 1 或 0，观察 TXD 的电平变化。模拟输入恒为 0。
 3. 在 MCP 客户端中选择 Streamable HTTP，连接 `http://127.0.0.1:8765/mcp`。尝试让客户端读取全部引脚，再把 TXD 设为 1。
 
+## 自定义引脚别名
+
+停止服务后，在右侧「英文别名」栏填写名称，点击「保存并启动」。所有别名默认为空，原名始终可用。别名按模块序列号分别保存，模拟设备单独保存。清空并重新启动即可删除。更改后如果客户端仍显示旧名称，请重连 MCP。
+
+| 原名 | 示例别名 | 方向示例 | 可以对 AI 说 |
+| --- | --- | --- | --- |
+| TXD | `update` | 输出 | “把 update 引脚拉高。” |
+| RXD | `ready` | 输入 | “读一下 ready 现在是高还是低。” |
+
+别名以英文字母开头，可含英文字母、数字和下划线，最长 32 个字符。匹配时忽略大小写，不能与任意原名或其他别名重复。**别名不会改变引脚方向**，输入脚仍然禁止写入。
+
 ## MCP 接口
 
 | 工具 | 参数示例 | 作用 |
 | --- | --- | --- |
 | `gpio_read` | `{}` | 返回模式、输出引脚列表、原始字节和各引脚电平 |
 | `gpio_write` | `{"pin":"TXD","level":1}` | 对已配置的输出脚写 0 或 1，输入脚拒绝写入 |
+
+MCP 工具描述会列出当前引脚、别名和方向。`gpio_read` 的 `levels` 保留原名，`aliases` 返回映射，例如 `{"TXD":"update","RXD":"ready"}`。配置后，`gpio_write` 的 `{"pin":"update","level":1}` 与 `{"pin":"TXD","level":1}` 等效。命令行版可在 `config.json` 中设置同名的 `aliases` 对象。
 
 本机按钮与 MCP 共用一个设备，写入按执行顺序生效。写入结果表示请求值，实际电平请用 `gpio_read` 读取。面板约每 300 ms 采样一次，可能漏掉短脉冲。最近一次 MCP 读取、MCP 写入与本机写入分别显示。
 
