@@ -1,0 +1,48 @@
+name: Windows portable preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/preview.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Assemble portable app
+        shell: pwsh
+        run: ./package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable
+          path: dist/*.zip
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable
+      - name: Publish preview with checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum *.zip > SHA256SUMS.txt
+          gh release create "preview-${GITHUB_RUN_NUMBER}" *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "FTDI GPIO MCP · Windows x64 Preview ${GITHUB_RUN_NUMBER}" --notes "下载 ftdi-gpio-mcp-win64.zip 并完整解压，双击 FTDI-GPIO-MCP.exe。请保留 runtime 目录。未签名预览版，FT232R 实物测试待完成。 Extract the full ZIP before launching the EXE. No Python installation required."

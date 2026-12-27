@@ -4,6 +4,10 @@ Use the desktop panel and a Streamable HTTP MCP client to control one FT232R ada
 
 **Preview status.** Simulated driver and HTTP tests pass. Windows startup, tray behavior and electrical levels still need on-device validation. The desktop interface is in Chinese.
 
+## Hardware
+
+A common **FT232R USB-to-TTL adapter** such as an FT232RL breakout is enough. Bring out TX (TXD), RX (RXD) and GND. Both signal pins can act as GPIO while UART is suspended. With power disconnected, select 3.3 V or 5 V to match the target **only if the jumper controls VCCIO**. Some jumpers switch only the power output. Check the schematic or measure the signal voltage first. Share ground and avoid tying separate supplies together. Do not connect RS-232 voltage levels directly to TTL pins.
+
 ## Try it without a board
 
 Run these commands in PowerShell from the repository root with 64-bit Python 3.12 installed.
