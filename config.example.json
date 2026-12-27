@@ -1,0 +1,8 @@
+{
+  "listen": "127.0.0.1",
+  "port": 8765,
+  "allow": ["127.0.0.1/32"],
+  "mode": "mock",
+  "serial": "",
+  "outputs": ["TXD"]
+}

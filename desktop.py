@@ -1,0 +1,402 @@
+import os, sys, json, secrets, socket, ipaddress, traceback
+from pathlib import Path
+
+HOME = Path(os.environ["LOCALAPPDATA"]) / "FTDI-GPIO-MCP"
+HOME.mkdir(exist_ok=True)
+SETTINGS = HOME / "settings.json"
+log = HOME / "desktop.log"
+if log.exists() and log.stat().st_size > 1024*1024:
+    log.replace(HOME / "previous.log")
+sys.stderr = sys.stdout = log.open("a", encoding="utf-8", buffering=1)
+if sys.platform == "win32":
+    import pywin32_bootstrap
+import wx
+import wx.adv
+from serial.tools.list_ports import comports
+from service import Service, probe_device
+from devices import exclusions, save_exclusions
+from threading import Thread
+from server import PINS
+
+TITLE = "FTDI GPIO MCP"
+
+def icon(active):
+    bmp = wx.Bitmap(32,32)
+    dc = wx.MemoryDC(bmp)
+    dc.SetBackground(wx.Brush("#087D68" if active else "#344966"))
+    dc.Clear()
+    dc.SetPen(wx.Pen("white",3))
+    dc.DrawLines([(4,21),(11,21),(11,10),(21,10),(21,21),(28,21)])
+    dc.SelectObject(wx.NullBitmap)
+    result = wx.Icon()
+    result.CopyFromBitmap(bmp)
+    return result
+
+class Tray(wx.adv.TaskBarIcon):
+    def __init__(self, frame):
+        super().__init__()
+        self.frame = frame
+        self.Bind(wx.adv.EVT_TASKBAR_LEFT_DCLICK, frame.restore)
+        self.actions = [(wx.NewIdRef(), label, fn) for label,fn in [
+            ("打开设置", frame.restore), ("停止服务", frame.stop), ("退出程序", frame.quit)]]
+        for key, _, fn in self.actions:
+            self.Bind(wx.EVT_MENU, fn, id=int(key))
+
+    def CreatePopupMenu(self):
+        menu = wx.Menu()
+        for key, label, _ in self.actions:
+            menu.Append(int(key),label)
+        return menu
+
+class Frame(wx.Frame):
+    def __init__(self):
+        super().__init__(None, title=TITLE)
+        self.worker = None
+        self.probing = self.quitting = self.running = False
+        self.tray = Tray(self)
+        self.icons = [icon(False), icon(True)]
+        self.SetIcon(self.icons[0])
+        self.tray.SetIcon(self.icons[0], TITLE + " · 已停止")
+        self.Bind(wx.EVT_CLOSE, self.close)
+        try:
+            self.saved = json.loads(SETTINGS.read_text("utf8"))
+            if not isinstance(self.saved,dict): self.saved = {}
+        except (OSError,ValueError):
+            self.saved = {}
+        cfg = self.saved
+        p = wx.Panel(self)
+        outer = wx.BoxSizer(wx.HORIZONTAL)
+        box = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(box,1,wx.EXPAND|wx.ALL,self.FromDIP(18))
+        def section(title):
+            t = wx.StaticText(p,label=title)
+            t.SetFont(t.GetFont().Bold())
+            t.SetForegroundColour("#126457")
+            box.Add(t,0,wx.BOTTOM,self.FromDIP(8))
+        def row(label, *items):
+            line = wx.BoxSizer(wx.HORIZONTAL)
+            if label:
+                t = wx.StaticText(p,label=label,size=self.FromDIP((92,-1)))
+                line.Add(t,0,wx.ALIGN_CENTER_VERTICAL)
+            for i,obj in enumerate(items):
+                line.Add(obj, int(i==0), wx.ALIGN_CENTER_VERTICAL|wx.RIGHT,self.FromDIP(5))
+            box.Add(line,0,wx.EXPAND|wx.BOTTOM,self.FromDIP(9))
+        def btn(label,fn):
+            b = wx.Button(p,label=label)
+            b.Bind(wx.EVT_BUTTON,fn)
+            return b
+        section("设备与引脚")
+        self.device = wx.Choice(p,size=self.FromDIP((330,-1)))
+        refresh = btn("刷新",self.scan)
+        row("串口 / 设备", self.device,refresh)
+        self.probe_btn = btn("检测设备", self.probe)
+        self.exclude_btn = btn("加入排除列表", self.exclude)
+        self.manage_btn = btn("管理排除列表", self.manage)
+        row("设备管理", self.probe_btn, self.exclude_btn, self.manage_btn)
+        self.device.Bind(wx.EVT_CHOICE, self.select)
+        self.pins = []
+        for name in PINS:
+            check = wx.CheckBox(p,label=name,size=self.FromDIP((83,-1)))
+            check.SetValue(name in cfg.get("outputs",[]))
+            self.pins.append(check)
+        row("输出引脚", *self.pins[:4])
+        row(" ",*self.pins[4:])
+        box.Add(wx.StaticText(p,label="未勾选的引脚为输入。真机启动时输出设为低电平，串口暂停使用。"),0,wx.BOTTOM,18)
+        section("HTTP 监听与访问权限")
+        ips = ["127.0.0.1"]
+        try:
+            ips += sorted(set(socket.gethostbyname_ex(socket.gethostname())[2])-set(ips))
+        except OSError:
+            pass
+        self.host = wx.ComboBox(p,choices=ips,value=cfg.get("listen",ips[0]))
+        self.port = wx.SpinCtrl(p,min=1,max=65535,initial=cfg.get("port",8765))
+        row("监听 IPv4", self.host,wx.StaticText(p,label="端口"),self.port)
+        self.allow = wx.TextCtrl(p,value=", ".join(cfg.get("allow",["127.0.0.1/32"])))
+        row("允许来源",self.allow)
+        box.Add(wx.StaticText(p,label="多个网段用逗号分隔，例如 192.168.1.0/24, 10.0.0.8/32"),0,wx.BOTTOM,10)
+        self.token = wx.TextCtrl(p,style=wx.TE_PASSWORD)
+        generate = btn("生成",lambda e:self.token.SetValue(secrets.token_urlsafe(32)))
+        row("访问令牌", self.token, generate, btn("复制",lambda e:self.copy(self.token.Value)))
+        box.Add(wx.StaticText(p,label="局域网需令牌。仅在可信网络使用 HTTP，退出程序后令牌清除。"),0,wx.BOTTOM,18)
+        section("服务状态")
+        self.status = wx.StaticText(p,label="已停止")
+        box.Add(self.status,0,wx.BOTTOM,8)
+        self.url = wx.TextCtrl(p,style=wx.TE_READONLY)
+        row("MCP 地址", self.url, btn("复制地址",lambda e:self.copy(self.url.Value)))
+        self.startbtn = btn("保存并启动",self.start)
+        self.stopbtn = btn("停止服务",self.stop)
+        self.stopbtn.Disable()
+        row("",self.startbtn,self.stopbtn,btn("最小化到托盘",self.hide),btn("退出",self.quit))
+        outer.Add(wx.StaticLine(p,style=wx.LI_VERTICAL),0,wx.EXPAND|wx.TOP|wx.BOTTOM,self.FromDIP(18))
+        box = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(box,0,wx.EXPAND|wx.ALL,self.FromDIP(18))
+        section("GPIO 实时电平")
+        grid = wx.FlexGridSizer(cols=5,vgap=self.FromDIP(6),hgap=self.FromDIP(9))
+        for title in ("引脚","方向","电平","写低","写高"):
+            grid.Add(wx.StaticText(p,label=title),0,wx.ALIGN_CENTER)
+        self.lights = {}
+        for pin in PINS:
+            grid.Add(wx.StaticText(p,label=pin),0,wx.ALIGN_CENTER)
+            direction = wx.StaticText(p,label="—",size=self.FromDIP((42,-1)),style=wx.ALIGN_CENTER|wx.ST_NO_AUTORESIZE)
+            level = wx.StaticText(p,label="—",size=self.FromDIP((54,-1)),style=wx.ALIGN_CENTER|wx.ST_NO_AUTORESIZE)
+            level.SetFont(level.GetFont().Bold())
+            grid.Add(direction,0,wx.ALIGN_CENTER)
+            grid.Add(level,0,wx.ALIGN_CENTER)
+            buttons = []
+            for value in (0,1):
+                b = wx.Button(p,label=str(value),size=self.FromDIP((46,29)))
+                b.Bind(wx.EVT_BUTTON,lambda e,n=pin,v=value:self.drive(n,v))
+                b.Disable()
+                grid.Add(b,0,wx.ALIGN_CENTER)
+                buttons.append(b)
+            self.lights[pin] = (direction,level,buttons)
+        box.Add(grid,0,wx.BOTTOM,self.FromDIP(12))
+        self.health = wx.StaticText(p,label="未连接",size=self.FromDIP((303,-1)),style=wx.ST_NO_AUTORESIZE)
+        box.Add(self.health,0,wx.BOTTOM,self.FromDIP(12))
+        section("最近操作")
+        self.history = {}
+        for source in ("MCP 读","MCP 写","本机"):
+            label = wx.StaticText(p,label=source+"   —",size=self.FromDIP((315,-1)),style=wx.ST_NO_AUTORESIZE)
+            self.history[source] = label
+            box.Add(label,0,wx.BOTTOM,6)
+        self.fields = [self.device,refresh,self.probe_btn,self.exclude_btn,self.manage_btn,*self.pins,self.host,self.port,self.allow,self.token,generate,self.startbtn]
+        p.SetSizerAndFit(outer)
+        wrap = wx.BoxSizer(wx.VERTICAL)
+        wrap.Add(p,1,wx.EXPAND)
+        self.SetSizerAndFit(wrap)
+        self.SetMinSize(self.GetSize())
+        self.Centre()
+        self.scan()
+        self.timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER,self.tick,self.timer)
+        self.timer.Start(250)
+
+    def alert(self,msg):
+        wx.MessageBox(str(msg),TITLE,wx.OK|wx.ICON_WARNING,self)
+
+    def copy(self,value):
+        if value and wx.TheClipboard.Open():
+            try:
+                wx.TheClipboard.SetData(wx.TextDataObject(value))
+                wx.TheClipboard.Flush()
+            finally:
+                wx.TheClipboard.Close()
+
+    def select(self,event=None):
+        enabled = not self.worker and not self.probing and self.device.GetSelection() > 0
+        self.probe_btn.Enable(enabled)
+        self.exclude_btn.Enable(enabled)
+        if event:
+            self.status.SetLabel("已停止   ·   " + self.device.GetStringSelection())
+
+    def exclude(self,event):
+        if self.worker or self.probing or self.device.GetSelection() <= 0: return
+        com,sn = self.devices[self.device.GetSelection()]
+        if wx.MessageBox(f"排除 {com}（{sn}）？\n所有相同序列号的设备都会隐藏，换 COM 口后仍生效。",
+                         TITLE,wx.YES_NO|wx.NO_DEFAULT,self)!=wx.YES: return
+        try:
+            save_exclusions(exclusions() | {sn.upper()})
+            self.scan()
+        except Exception as exc:
+            self.alert(exc)
+
+    def manage(self,event):
+        if self.worker or self.probing: return
+        try:
+            names = sorted(exclusions())
+            if not names:
+                wx.MessageBox("尚未排除任何设备。",TITLE,wx.OK,self)
+                return
+            with wx.MultiChoiceDialog(self,"勾选要解除排除的序列号，确定后立即生效。","管理排除列表",names) as dlg:
+                if dlg.ShowModal()!=wx.ID_OK: return
+                remove = {names[i] for i in dlg.GetSelections()}
+            if remove:
+                save_exclusions(set(names) - remove)
+                self.scan()
+        except Exception as exc:
+            self.alert(exc)
+
+    def probe(self,event):
+        if self.worker or self.probing or self.device.GetSelection() <= 0: return
+        com,sn = self.devices[self.device.GetSelection()]
+        msg = (f"检测 {com}（{sn}）？\n将临时暂停串口，切换至全输入模式并读取一次引脚，随后尝试恢复 UART。"
+               "\n切换可能导致电平跳变。请先断开负载，确认这不是调试串口。")
+        if wx.MessageBox(msg,TITLE,wx.YES_NO|wx.NO_DEFAULT|wx.ICON_WARNING,self)!=wx.YES: return
+        self.probing = True
+        for field in self.fields: field.Disable()
+        self.status.SetLabel(f"正在检测 {com}…")
+        def run():
+            try:
+                raw = probe_device(com,sn)
+                levels = "   ".join(f"{pin}={(raw>>i)&1}" for i,pin in enumerate(PINS))
+                result = (f"{com}（{sn}）  ·  FT_DEVICE_232R\n全输入读取成功，已复位模式并关闭设备。"
+                          f"\n采样值 0x{raw:02X}\n{levels}\n未测试输出驱动能力或芯片真伪。")
+                wx.CallAfter(self.probe_done,com,True,result)
+            except Exception as exc:
+                wx.CallAfter(self.probe_done,com,False,
+                    f"{com}（{sn}）检测失败或未能恢复设备。\n{exc}\n请检查驱动、串口占用和连接状态。")
+        Thread(target=run).start()
+
+    def probe_done(self,com,ok,msg):
+        self.probing = False
+        if self.quitting:
+            self.finish()
+            return
+        for field in self.fields: field.Enable()
+        self.select()
+        self.status.SetLabel(com + ("   ·   全输入读取通过，服务未启动" if ok else "   ·   检测失败"))
+        self.restore()
+        wx.MessageBox(msg,"设备检测",wx.OK|(wx.ICON_INFORMATION if ok else wx.ICON_WARNING),self)
+
+    def scan(self,event=None):
+        self.devices = [("", "")]
+        self.device.Clear()
+        self.device.Append("模拟设备  ·  无需硬件")
+        self.device.SetSelection(0)
+        try:
+            blocked = exclusions()
+            ports = sorted(comports())
+            for port in ports:
+                sn = port.serial_number
+                if (port.vid,port.pid) != (0x0403,0x6001) or not sn or sn.upper() in blocked:
+                    continue
+                self.devices.append((port.device,sn))
+                self.device.Append(f"{port.device}   ·   FTDI 0403:6001   ·   {sn}")
+                if sn==self.saved.get("serial") and port.device==self.saved.get("com"):
+                    self.device.SetSelection(len(self.devices)-1)
+            self.status.SetLabel(f"已停止   ·   发现 {len(self.devices)-1} 个候选设备   ·   已排除 {len(blocked)} 个序列号")
+        except Exception as exc:
+            self.alert(exc)
+
+        finally:
+            self.select()
+
+    def start(self,event):
+        if self.worker or self.probing: return
+        try:
+            com,sn = self.devices[self.device.GetSelection()]
+            host = ipaddress.IPv4Address(self.host.Value.strip())
+            nets = [str(ipaddress.IPv4Network(n.strip())) for n in self.allow.Value.replace("，",",").split(",")]
+            if host.is_unspecified or host.is_multicast or "0.0.0.0/0" in nets:
+                raise ValueError("请选择具体的监听地址和来源网段")
+            token = self.token.Value
+            if (not host.is_loopback and len(token)<32) or (token and (not token.isascii() or not token.isprintable() or " " in token)):
+                raise ValueError("请点击生成令牌，局域网至少需要 32 个非空格 ASCII 字符")
+            pins = [x.Label for x in self.pins if x.Value]
+            cfg = dict(com=com,serial=sn,mode="d2xx" if sn else "mock",outputs=pins,
+                       listen=str(host),port=self.port.Value,allow=nets)
+            if sn:
+                msg = f"请确认 {com}（{sn}）是 GPIO 专用的 FT232R。\n将暂停串口功能，以下输出初始化为低电平。\n{', '.join(pins) or '无输出'}\n确认启动？"
+                if wx.MessageBox(msg,TITLE,wx.YES_NO|wx.NO_DEFAULT|wx.ICON_WARNING,self)!=wx.YES:
+                    return
+            self.running = False
+            self.worker = Service(cfg,token)
+            self.worker.start()
+            for x in self.fields: x.Disable()
+            self.stopbtn.Enable()
+            self.status.SetLabel("正在启动…")
+        except Exception as exc:
+            self.alert(exc)
+
+    def drive(self,pin,level):
+        w = self.worker
+        if w and self.running and not w.cancel.is_set() and pin in w.cfg["outputs"]:
+            w.controller.commands.put((pin,level))
+
+    def update_panel(self,ctrl):
+        raw = ctrl.raw if ctrl else None
+        for i,(pin,(direction,label,buttons)) in enumerate(self.lights.items()):
+            out = bool(ctrl and pin in ctrl.outputs)
+            direction.SetLabel(("输出" if out else "输入") if ctrl else "—")
+            value = (raw >> i) & 1 if raw is not None else None
+            label.SetForegroundColour({0:"#405575",1:"#087D68",None:"#888888"}[value])
+            label.SetLabel({0:"0  低",1:"1  高",None:"—"}[value])
+            for b in buttons:
+                b.Enable(out and raw is not None)
+        msg = "未连接"
+        if ctrl:
+            msg = "读取失败，请检查设备" if ctrl.error else ("模拟电平" if ctrl.mode=="mock" else "引脚采样") + "   ·   每 300 ms 刷新"
+            for source,label in self.history.items():
+                text = source+"   "+ctrl.last[source]
+                label.SetLabel(text)
+                label.SetToolTip(text)
+        self.health.SetLabel(msg)
+        self.health.SetToolTip(ctrl.error if ctrl else "")
+
+    def tick(self,event):
+        w = self.worker
+        if not w: return
+        if not w.is_alive():
+            self.worker = None
+            self.update_panel(None)
+            self.url.Value = ""
+            self.tray.SetIcon(self.icons[0], TITLE+" · 已停止")
+            self.status.SetLabel("已停止")
+            self.stopbtn.Disable()
+            for x in self.fields: x.Enable()
+            self.select()
+            if w.error:
+                self.restore()
+                self.alert(w.error)
+            if self.quitting: self.finish()
+        elif w.http and w.http.started and not self.running and not w.cancel.is_set():
+            self.running = True
+            cfg = self.saved = w.cfg
+            self.url.Value = f"http://{cfg['listen']}:{cfg['port']}/mcp"
+            label = "运行中   ·   " + (cfg['com'] or "模拟设备")
+            self.status.SetLabel(label)
+            self.tray.SetIcon(self.icons[1],TITLE+" · "+label)
+            try:
+                tmp = SETTINGS.with_suffix(".tmp")
+                tmp.write_text(json.dumps(cfg,indent=2),"utf8")
+                tmp.replace(SETTINGS)
+            except OSError as exc:
+                self.alert("服务已启动，保存配置失败 "+str(exc))
+
+        if self.worker and self.running and not w.cancel.is_set():
+            self.update_panel(w.controller)
+
+    def stop(self,event=None):
+        if self.worker:
+            self.status.SetLabel("正在停止…")
+            self.update_panel(None)
+            self.worker.stop()
+            self.stopbtn.Disable()
+
+    def restore(self,event=None):
+        self.Show()
+        self.Iconize(False)
+        self.Raise()
+
+    def hide(self,event):
+        if self.tray.IsIconInstalled(): self.Hide()
+        else: self.Iconize()
+
+    def close(self,event):
+        if event.CanVeto():
+            event.Veto()
+            self.hide(event)
+        else:
+            self.quit()
+
+    def quit(self,event=None):
+        self.quitting = True
+        if self.probing: return
+        if self.worker: self.stop()
+        else: self.finish()
+
+    def finish(self):
+        self.timer.Stop()
+        self.tray.RemoveIcon()
+        self.tray.Destroy()
+        self.Destroy()
+
+if __name__ == "__main__":
+    app = wx.App(False)
+    guard = wx.SingleInstanceChecker("FTDI-GPIO-MCP-" + wx.GetUserId())
+    if guard.IsAnotherRunning():
+        wx.MessageBox("程序正在运行，请双击系统托盘中的波形图标。",TITLE)
+    else:
+        frame = Frame()
+        frame.Show()
+        app.MainLoop()
