@@ -4,7 +4,7 @@
 
 用同一个 Windows 桌面程序手动控制 FT232R，或让支持 MCP 的客户端读写引脚。比如，电脑接着两块 USB 转串口板时，可以保留一块接收调试日志，另一块用作 GPIO。先按序列号排除调试板，再选择 GPIO 板。
 
-**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/preview-2/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
+**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/preview-3/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
 
 完整解压后双击 `FTDI-GPIO-MCP.exe`，保留同目录的 `runtime` 文件夹。无需另外安装 Python。请先用模拟设备试运行。
 
