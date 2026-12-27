@@ -12,6 +12,10 @@ Extract the entire ZIP and run `FTDI-GPIO-MCP.exe` with the `runtime` directory 
 
 A common **FT232R USB-to-TTL adapter** such as an FT232RL breakout is enough. Bring out TX (TXD), RX (RXD) and GND. Both signal pins can act as GPIO while UART is suspended. With power disconnected, select 3.3 V or 5 V to match the target **only if the jumper controls VCCIO**. Some jumpers switch only the power output. Check the schematic or measure the signal voltage first. Share ground and avoid tying separate supplies together. Do not connect RS-232 voltage levels directly to TTL pins.
 
+[Client setup](clients/README.md) · [Codex templates](clients/codex) · [Cursor templates](clients/cursor)
+
+From the extracted portable directory use `runtime\python.exe docs\clients\install.py --client codex --project "D:\Firmware\BoardA"` or replace `codex` with `cursor`. Add `--dry-run` to preview. Each client gets separate MCP settings, operating instructions and a wiring sheet. Codex uses an explicit instruction to read the project guide.
+
 ## Try it without a board
 
 Run these commands in PowerShell from the repository root with 64-bit Python 3.12 installed.

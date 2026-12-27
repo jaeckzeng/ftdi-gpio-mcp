@@ -15,6 +15,7 @@ Copy-Item *.py -Destination $rt
 Copy-Item config.example.json "$rt/config.json"
 Copy-Item README.md,launcher.go -Destination $app
 Copy-Item docs -Destination $app -Recurse
+& "$rt/python.exe" -B -X utf8 "$app/docs/clients/test_templates.py"
 Copy-Item "$(go env GOROOT)/LICENSE" "$app/GO-LICENSE.txt"
 go build -trimpath -ldflags="-s -w -H=windowsgui" -o "$app/FTDI-GPIO-MCP.exe" launcher.go
 Push-Location $rt

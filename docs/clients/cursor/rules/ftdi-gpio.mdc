@@ -1,0 +1,6 @@
+---
+description: 在本项目使用 FT232R GPIO、检查升级脚或就绪脚时应用
+alwaysApply: false
+---
+
+使用 ftdi-gpio Skill 和项目 .cursor/GPIO.md，先调用 gpio_read 核对 mode、aliases、outputs、levels。仅在请求明确且方向允许时写入，写后回读。不能把模拟值当作真实硬件状态，也不要将令牌写入仓库。

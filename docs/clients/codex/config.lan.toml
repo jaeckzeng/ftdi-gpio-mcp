@@ -1,0 +1,8 @@
+developer_instructions = "For FTDI GPIO operations, first read .codex/skills/ftdi-gpio/SKILL.md and .codex/GPIO.md in the project root. Use gpio_read to check the current mapping before writing."
+
+[mcp_servers.ftdi_gpio]
+url = "http://192.168.1.100:8765/mcp"
+bearer_token_env_var = "FTDI_MCP_TOKEN"
+startup_timeout_sec = 10
+tool_timeout_sec = 15
+enabled_tools = ["gpio_read", "gpio_write"]

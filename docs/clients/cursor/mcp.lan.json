@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "ftdi_gpio": {
+      "url": "http://192.168.1.100:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:FTDI_MCP_TOKEN}"
+      }
+    }
+  }
+}

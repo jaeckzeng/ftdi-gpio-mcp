@@ -8,6 +8,10 @@
 
 完整解压后双击 `FTDI-GPIO-MCP.exe`，保留同目录的 `runtime` 文件夹。无需另外安装 Python。请先用模拟设备试运行。
 
+**[Codex 与 Cursor 分别配置](docs/clients/README.md)** · [Codex 模板](docs/clients/codex) · [Cursor 模板](docs/clients/cursor)
+
+每套都含 MCP 配置、引脚操作说明和接线记录模板。安装脚本按客户端分别写入目标工程的 `.codex` 或 `.cursor`。
+
 [快速开始](#快速开始) · [连接硬件](#连接硬件) · [MCP 接口](#mcp-接口) · [English guide](docs/english.md)
 
 > **预览版** · 目标环境为 Windows 10/11 x64 和 FT232R。Windows 自动构建及模拟测试已通过，桌面交互和 FT232R 实物电平尚待真机验证。
