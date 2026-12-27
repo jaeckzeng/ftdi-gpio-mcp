@@ -14,7 +14,17 @@ for devices,name in [([],"COM7"),([port,port],"COM7"),([port],"COM8")]:
         continue
     raise AssertionError("wrong port accepted")
 cfg = dict(mode="mock",outputs=["TXD"],listen="127.0.0.1",port=8765,allow=["127.0.0.1/32"])
+from control import validate_aliases
+assert validate_aliases({"TXD":" "}) == {}
+for bad in ({"TXD":"rxD"}, {"TXD":"reset","RXD":"RESET"}, {"TXD":"升级"},
+            {"TXD":"1pin"}, {"TXD":"a"*33}, {"TXD":"pin name"}, {"BAD":"pin"}):
+    try:
+        validate_aliases(bad)
+    except ValueError:
+        continue
+    raise AssertionError("Invalid alias accepted")
 for i in range(2):
+    cfg["aliases"] = {"TXD":"update","RXD":"ready"} if i else {}
     w=Service(cfg,"")
     w.start()
     try:
@@ -28,7 +38,7 @@ for i in range(2):
         other.join(3)
         other.stop()
         assert other.error
-        subprocess.run([sys.executable,"smoke.py"],check=True,timeout=15)
+        subprocess.run([sys.executable,"smoke.py"] + (["--aliases"] if i else []),check=True,timeout=15)
     finally:
         w.stop()
         w.join(5)

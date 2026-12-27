@@ -4,5 +4,6 @@
   "allow": ["127.0.0.1/32"],
   "mode": "mock",
   "serial": "",
+  "aliases": {},
   "outputs": ["TXD"]
 }

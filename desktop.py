@@ -16,7 +16,7 @@ from serial.tools.list_ports import comports
 from service import Service, probe_device
 from devices import exclusions, save_exclusions
 from threading import Thread
-from server import PINS
+from control import PINS, validate_aliases
 
 TITLE = "FTDI GPIO MCP"
 
@@ -94,6 +94,9 @@ class Frame(wx.Frame):
         self.manage_btn = btn("管理排除列表", self.manage)
         row("设备管理", self.probe_btn, self.exclude_btn, self.manage_btn)
         self.device.Bind(wx.EVT_CHOICE, self.select)
+        self.profiles = dict(cfg.get("alias_profiles", {}))
+        self.saved_profiles = dict(self.profiles)
+        self.profile = None
         self.pins = []
         for name in PINS:
             check = wx.CheckBox(p,label=name,size=self.FromDIP((83,-1)))
@@ -131,12 +134,17 @@ class Frame(wx.Frame):
         box = wx.BoxSizer(wx.VERTICAL)
         outer.Add(box,0,wx.EXPAND|wx.ALL,self.FromDIP(18))
         section("GPIO 实时电平")
-        grid = wx.FlexGridSizer(cols=5,vgap=self.FromDIP(6),hgap=self.FromDIP(9))
-        for title in ("引脚","方向","电平","写低","写高"):
+        grid = wx.FlexGridSizer(cols=6,vgap=self.FromDIP(6),hgap=self.FromDIP(9))
+        for title in ("引脚","英文别名（可选）","方向","电平","写低","写高"):
             grid.Add(wx.StaticText(p,label=title),0,wx.ALIGN_CENTER)
+        self.alias_fields = {}
         self.lights = {}
         for pin in PINS:
             grid.Add(wx.StaticText(p,label=pin),0,wx.ALIGN_CENTER)
+            entry = wx.TextCtrl(p,size=self.FromDIP((132,-1)))
+            entry.SetToolTip("留空使用原名。英文字母开头，可含数字和下划线，最多 32 字符。")
+            self.alias_fields[pin] = entry
+            grid.Add(entry,0,wx.ALIGN_CENTER)
             direction = wx.StaticText(p,label="—",size=self.FromDIP((42,-1)),style=wx.ALIGN_CENTER|wx.ST_NO_AUTORESIZE)
             level = wx.StaticText(p,label="—",size=self.FromDIP((54,-1)),style=wx.ALIGN_CENTER|wx.ST_NO_AUTORESIZE)
             level.SetFont(level.GetFont().Bold())
@@ -159,7 +167,7 @@ class Frame(wx.Frame):
             label = wx.StaticText(p,label=source+"   —",size=self.FromDIP((315,-1)),style=wx.ST_NO_AUTORESIZE)
             self.history[source] = label
             box.Add(label,0,wx.BOTTOM,6)
-        self.fields = [self.device,refresh,self.probe_btn,self.exclude_btn,self.manage_btn,*self.pins,self.host,self.port,self.allow,self.token,generate,self.startbtn]
+        self.fields = [self.device,refresh,self.probe_btn,self.exclude_btn,self.manage_btn,*self.pins,*self.alias_fields.values(),self.host,self.port,self.allow,self.token,generate,self.startbtn]
         p.SetSizerAndFit(outer)
         wrap = wx.BoxSizer(wx.VERTICAL)
         wrap.Add(p,1,wx.EXPAND)
@@ -182,7 +190,18 @@ class Frame(wx.Frame):
             finally:
                 wx.TheClipboard.Close()
 
+    def alias_values(self):
+        return {pin:field.Value.strip() for pin,field in self.alias_fields.items() if field.Value.strip()}
+
     def select(self,event=None):
+        _, serial = self.devices[max(0,self.device.GetSelection())]
+        profile = serial.upper() or "_mock"
+        if self.profile != profile:
+            if self.profile is not None:
+                self.profiles[self.profile] = self.alias_values()
+            self.profile = profile
+            for pin, field in self.alias_fields.items():
+                field.ChangeValue(self.profiles.get(profile, {}).get(pin, ""))
         enabled = not self.worker and not self.probing and self.device.GetSelection() > 0
         self.probe_btn.Enable(enabled)
         self.exclude_btn.Enable(enabled)
@@ -282,8 +301,9 @@ class Frame(wx.Frame):
             token = self.token.Value
             if (not host.is_loopback and len(token)<32) or (token and (not token.isascii() or not token.isprintable() or " " in token)):
                 raise ValueError("请点击生成令牌，局域网至少需要 32 个非空格 ASCII 字符")
+            aliases = validate_aliases(self.alias_values())
             pins = [x.Label for x in self.pins if x.Value]
-            cfg = dict(com=com,serial=sn,mode="d2xx" if sn else "mock",outputs=pins,
+            cfg = dict(com=com,serial=sn,mode="d2xx" if sn else "mock",outputs=pins, aliases=aliases,
                        listen=str(host),port=self.port.Value,allow=nets)
             if sn:
                 msg = f"请确认 {com}（{sn}）是 GPIO 专用的 FT232R。\n将暂停串口功能，以下输出初始化为低电平。\n{', '.join(pins) or '无输出'}\n确认启动？"
@@ -342,6 +362,8 @@ class Frame(wx.Frame):
         elif w.http and w.http.started and not self.running and not w.cancel.is_set():
             self.running = True
             cfg = self.saved = w.cfg
+            self.saved_profiles[self.profile] = dict(cfg["aliases"])
+            cfg["alias_profiles"] = dict(self.saved_profiles)
             self.url.Value = f"http://{cfg['listen']}:{cfg['port']}/mcp"
             label = "运行中   ·   " + (cfg['com'] or "模拟设备")
             self.status.SetLabel(label)

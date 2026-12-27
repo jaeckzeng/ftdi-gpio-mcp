@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 from devices import check_allowed
-from control import Controller, PINS
+from control import Controller, PINS, validate_aliases
 from typing import Any, Literal
 
 import uvicorn
@@ -95,15 +95,20 @@ def build(cfg, token):
         raise ValueError("Unknown mode")
     device = None
 
-    @mcp.tool()
+    aliases = validate_aliases(cfg.get("aliases", {}))
+    mapping = ", ".join(
+        pin + (f" ({aliases[pin]})" if pin in aliases else "")
+        + (" output" if pin in outputs else " input") for pin in PINS
+    )
+
+    @mcp.tool(description="Read all GPIO levels. The aliases field maps physical pins to user names. "
+              "Mock inputs stay low. Current pins: " + mapping)
     def gpio_read() -> dict[str, Any]:
-        """Read all eight FT232R pin levels and directions. Mock inputs stay low."""
         return controller.read()
 
-    @mcp.tool()
-    def gpio_write(pin: Literal["TXD","RXD","RTS","CTS","DTR","DSR","DCD","RI"],
-                   level: Literal[0, 1]) -> dict[str, Any]:
-        """Drive one configured output. Returns requested level. Use gpio_read to sample."""
+    @mcp.tool(description="Write 0 or 1 by physical pin or alias (case insensitive). "
+              "Only configured outputs can be driven. Use gpio_read to sample. Current pins: " + mapping)
+    def gpio_write(pin: str, level: Literal[0, 1]) -> dict[str, Any]:
         return controller.write(pin, level)
 
     inner = mcp.streamable_http_app()
@@ -126,7 +131,7 @@ def build(cfg, token):
 
     if mode == "d2xx":
         device = D2XX(cfg["serial"], mask, cfg.get("com"))
-    controller = Controller(mode, outputs, device)
+    controller = Controller(mode, outputs, device, aliases)
     return app, controller
 
 
