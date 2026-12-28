@@ -9,7 +9,11 @@ Invoke-WebRequest 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embe
 if ((Get-FileHash dist/python.zip).Hash -ne '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3') { throw 'Unexpected Python runtime checksum' }
 Expand-Archive dist/python.zip -DestinationPath $rt -Force
 Remove-Item dist/python.zip
-@('python312.zip','.','win32','win32/lib') | Set-Content "$rt/python312._pth" -Encoding ascii
+# Load the standard library directly. The embedded EXE can fail to import
+# encodings from python312.zip even when python.exe passes every test.
+[IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path "$rt/python312.zip").Path, "$PWD/$rt/stdlib")
+Remove-Item -LiteralPath "$rt/python312.zip"
+@('stdlib','.','win32','win32/lib') | Set-Content "$rt/python312._pth" -Encoding ascii
 python -m pip install --only-binary=:all: --no-compile --target $rt -r requirements-desktop.txt
 Copy-Item *.py -Destination $rt
 Copy-Item config.example.json "$rt/config.json"
@@ -28,3 +32,33 @@ try {
     ./python.exe -B -X utf8 test_service.py
 } finally { Pop-Location }
 Compress-Archive -Path $app -DestinationPath dist/ftdi-gpio-mcp-win64.zip -Force
+
+# Exercise the shipped GUI entry point from a clean extraction, not python.exe.
+$qa = Join-Path $env:TEMP ("ftdi-smoke-" + [guid]::NewGuid())
+$oldData = $env:LOCALAPPDATA
+$process = $null
+try {
+    $env:LOCALAPPDATA = "$qa/profile"
+    [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path dist/ftdi-gpio-mcp-win64.zip).Path, $qa)
+    New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
+    $process = Start-Process "$qa/FTDI-GPIO-MCP/FTDI-GPIO-MCP.exe" -PassThru -RedirectStandardError "$qa/stderr.log"
+    for ($i = 0; $i -lt 150; $i++) {
+        Start-Sleep -Milliseconds 200
+        $process.Refresh()
+        if ($process.HasExited) {
+            throw "EXE exited before showing its window ($($process.ExitCode)). $(Get-Content "$qa/stderr.log" -Raw)"
+        }
+        if ($process.MainWindowTitle -like 'FTDI GPIO MCP v*') { break }
+    }
+    if ($process.MainWindowTitle -notlike 'FTDI GPIO MCP v*') { throw 'Desktop startup timed out.' }
+    Write-Host "GUI startup PASS: $($process.MainWindowTitle)"
+} finally {
+    $env:LOCALAPPDATA = $oldData
+    if ($process -and !$process.HasExited) {
+        $process.Kill()
+        $process.WaitForExit()
+    }
+    if ((Split-Path $qa -Parent) -eq $env:TEMP.TrimEnd('\') -and (Test-Path -LiteralPath $qa)) {
+        Remove-Item -LiteralPath $qa -Recurse -Force
+    }
+}

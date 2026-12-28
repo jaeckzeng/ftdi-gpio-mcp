@@ -46,6 +46,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum *.zip > SHA256SUMS.txt
+          # Only replace the original v1.0.1, after the new ZIP passed the GUI check.
+          if [ "$(gh api "repos/$GH_REPO/releases/tags/v1.0.1" --jq .id)" = "500259953" ]; then
+            test "$(gh api "repos/$GH_REPO/git/ref/tags/v1.0.1" --jq .object.sha)" = "8f653e8caf681221a9973049859dccdba429c2dd"
+            gh api --method DELETE "repos/$GH_REPO/releases/500259953"
+            gh api --method DELETE "repos/$GH_REPO/git/refs/tags/v1.0.1"
+          fi
           gh release create v1.0.1 *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "FTDI GPIO MCP v1.0.1 · Windows x64" --notes "新增简体中文与 English 即时切换，自动记住语言偏好。修复 Windows 11 固定任务栏后打开 Python 终端或图标丢失的问题。再次启动或单击托盘图标即可唤回原窗口，后台服务保持运行。
 
           升级时请先从托盘退出旧版，完整解压 ftdi-gpio-mcp-win64.zip 并保留 runtime 目录。取消固定旧图标，重新固定新版 FTDI-GPIO-MCP.exe。Windows 10/11 x64 便携版，未签名，无需安装 Python。
