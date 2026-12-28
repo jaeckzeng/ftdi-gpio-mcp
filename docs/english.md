@@ -2,11 +2,11 @@
 
 Use the desktop panel and a Streamable HTTP MCP client to control one FT232R or BM adapter. Both use the same device handle. The panel shows pin levels and the last 100 MCP reads, MCP writes and local writes combined, newest first.
 
-**[Download the Windows x64 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/v1.0.0/ftdi-gpio-mcp-win64.zip)** · [Releases and checksums](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
+**[Download the Windows x64 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/v1.0.1/ftdi-gpio-mcp-win64.zip)** · [Releases and checksums](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
 
 Extract the entire ZIP and run `FTDI-GPIO-MCP.exe` with the `runtime` directory beside it. Python is bundled.
 
-**v1.0.0** · Unsigned Windows x64 portable release. Chinese UI. For a BM adapter without a serial, connect only one such adapter. A numeric Windows identifier and a unique USB location are required. The COM port is verified before changing modes. Numeric IDs can change or be reused, so recheck exclusions and aliases after reconnecting.
+**v1.0.1** · Unsigned Windows x64 portable release. Choose Simplified Chinese or English under Language. The app remembers your choice. For a BM adapter without a serial, connect only one such adapter. A numeric Windows identifier and a unique USB location are required. The COM port is verified before changing modes. Numeric IDs can change or be reused, so recheck exclusions and aliases after reconnecting.
 
 ## Hardware
 
@@ -30,7 +30,7 @@ Select **模拟设备** (mock device), check TXD under **输出引脚** (outputs
 
 - Call `gpio_write` with `{"pin":"TXD","level":1}` to request a high level. Only configured outputs accept writes.
 - Call `gpio_read` with `{}` to sample all eight lines. Mock inputs stay low.
-- Closing the window hides it. Double-click the tray icon to restore it. Stop the service before changing settings.
+- Closing the window hides it. Click the tray icon or launch the pinned app again to restore the existing window. Stop the service before changing device or network settings. After upgrading, unpin the old shortcut and pin the new EXE once.
 
 ## Optional GPIO aliases
 

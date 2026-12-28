@@ -18,6 +18,8 @@ Copy-Item docs -Destination $app -Recurse
 & "$rt/python.exe" -B -X utf8 "$app/docs/clients/test_templates.py"
 Copy-Item "$(go env GOROOT)/LICENSE" "$app/GO-LICENSE.txt"
 go build -trimpath -ldflags="-s -w -H=windowsgui" -o "$app/FTDI-GPIO-MCP.exe" launcher.go
+& "$rt/python.exe" -B -X utf8 tools/embed_icon.py "$app/FTDI-GPIO-MCP.exe"
+if ($LASTEXITCODE) { throw 'Could not embed taskbar icons.' }
 Push-Location $rt
 try {
     ./python.exe -B -X utf8 -c "import wx, wx.adv, serial, service, server"

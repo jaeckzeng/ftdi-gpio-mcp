@@ -4,9 +4,13 @@
 
 用同一个 Windows 桌面程序手动控制 FT232R 或 BM 模块，或让支持 MCP 的客户端读写引脚。比如，电脑接着两块 USB 转串口板时，可以保留一块接收调试日志，另一块用作 GPIO。先按序列号排除调试板，再选择 GPIO 板。
 
-**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/v1.0.0/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
+**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/v1.0.1/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
 
 完整解压后双击 `FTDI-GPIO-MCP.exe`，保留同目录的 `runtime` 文件夹。无需另外安装 Python。请先用模拟设备试运行。
+
+左侧“界面语言 / Language”可随时切换简体中文和 English。选择会自动保存，无需重启服务。
+
+Choose Simplified Chinese or English under **界面语言 / Language** on the left. The app remembers your choice and keeps the service running.
 
 **[Codex 与 Cursor 分别配置](docs/clients/README.md)** · [Codex 模板](docs/clients/codex) · [Cursor 模板](docs/clients/cursor)
 
@@ -14,7 +18,7 @@
 
 [快速开始](#快速开始) · [连接硬件](#连接硬件) · [MCP 接口](#mcp-接口) · [English guide](docs/english.md)
 
-> **v1.0.0 正式版** · Windows 10/11 x64，未签名。支持 FT232R 和 D2XX 报告为 BM 的兼容模块。无序列号 BM 仅支持 Windows 提供数字标识且唯一可定位的设备。程序按 USB 位置打开，再核对 COM 号。数字标识可能随插拔变化，排除规则和别名不能可靠区分此类模块，请只连接一块并核对接线。
+> **v1.0.1 正式版** · Windows 10/11 x64，未签名。支持 FT232R 和 D2XX 报告为 BM 的兼容模块。无序列号 BM 仅支持 Windows 提供数字标识且唯一可定位的设备。程序按 USB 位置打开，再核对 COM 号。数字标识可能随插拔变化，排除规则和别名不能可靠区分此类模块，请只连接一块并核对接线。
 
 ![FTDI GPIO MCP 桌面面板，左侧是设备和 HTTP 设置，右侧是引脚控制和操作记录](docs/desktop.png)
 
@@ -78,7 +82,7 @@ MCP 工具描述会列出当前引脚、别名和方向。`gpio_read` 的 `level
 
 指定本机网卡 IPv4，允许来源使用逗号分隔的 CIDR，例如 192.168.1.0/24,10.0.0.8/32。局域网必须生成至少 32 字符的令牌，客户端发送 Authorization: Bearer <令牌>。明文 HTTP 只适合隔离的可信网络或加密 VPN。按需限制防火墙，避免暴露到公网。访问令牌不保存到磁盘。
 
-双击托盘图标恢复窗口，右键可停止服务或退出。日志和桌面设置在 %LOCALAPPDATA%\\FTDI-GPIO-MCP 下。
+单击托盘图标、点击固定的任务栏图标或再次打开 EXE 都会唤回已有窗口，右键可停止服务或退出。日志和桌面设置在 %LOCALAPPDATA%\\FTDI-GPIO-MCP 下。
 
 ## 开发与测试
 
@@ -86,4 +90,4 @@ MCP 工具描述会列出当前引脚、别名和方向。`gpio_read` 的 `level
 
 独立命令行模式将 config.example.json 复制为 config.json 后执行 python server.py。此模式使用单独的配置，推荐保留 mock。真机模式要求 Windows 和正确序列号，建议同时指定 com 字段。桌面排除列表同样适用。
 
-launcher.go 是便携包的可选启动器。它要求同目录有 runtime/python.exe、desktop.py 及其依赖。源码开发可直接运行 desktop.py。仓库不包含运行时、驱动或本机设置。
+launcher.go 是便携包的可选启动器。它在主进程中加载 runtime/python312.dll 并运行 runtime/desktop.py。请保留完整的 runtime 目录。Windows 11 用户请先将解压目录放在长期使用的位置，取消固定旧的 Python 或空白图标，从托盘退出旧版，启动 FTDI-GPIO-MCP.exe 后右键任务栏图标重新固定。源码开发可直接运行 desktop.py。仓库不包含运行时、驱动或本机设置。

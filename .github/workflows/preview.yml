@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/preview.yml', 'package.ps1', '*.py', 'launcher.go', 'requirements*.txt', 'docs/clients/**']
+    paths: ['.github/workflows/preview.yml', 'package.ps1', '*.py', 'tools/embed_icon.py', 'launcher.go', 'requirements*.txt', 'docs/clients/**']
 permissions:
   contents: read
 jobs:
@@ -40,15 +40,19 @@ jobs:
         with:
           name: portable
       - name: Publish stable release
-        if: github.event_name == 'push' && github.event.head_commit.message == 'Release v1.0.0'
+        if: github.event_name == 'push' && github.event.head_commit.message == 'Release v1.0.1'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum *.zip > SHA256SUMS.txt
-          gh release create v1.0.0 *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "FTDI GPIO MCP v1.0.0 · Windows x64" --notes "首个正式版。支持 FT232R 和 BM 系列、桌面 GPIO 控制、MCP 读写、引脚别名和最近 100 条操作记录。无序列号 BM 请只连接一块，并核对 COM 口。下载 ftdi-gpio-mcp-win64.zip 并完整解压，双击 FTDI-GPIO-MCP.exe，保留 runtime 目录。未签名，无需安装 Python。"
+          gh release create v1.0.1 *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "FTDI GPIO MCP v1.0.1 · Windows x64" --notes "新增简体中文与 English 即时切换，自动记住语言偏好。修复 Windows 11 固定任务栏后打开 Python 终端或图标丢失的问题。再次启动或单击托盘图标即可唤回原窗口，后台服务保持运行。
+
+          升级时请先从托盘退出旧版，完整解压 ftdi-gpio-mcp-win64.zip 并保留 runtime 目录。取消固定旧图标，重新固定新版 FTDI-GPIO-MCP.exe。Windows 10/11 x64 便携版，未签名，无需安装 Python。
+
+          Switch between English and Simplified Chinese without restarting. Pin the new EXE once after upgrading. Launching it again restores the existing window and keeps the service running."
       - name: Publish preview with checksum
-        if: github.event_name != 'push' || github.event.head_commit.message != 'Release v1.0.0'
+        if: github.event_name != 'push' || github.event.head_commit.message != 'Release v1.0.1'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
