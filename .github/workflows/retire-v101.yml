@@ -1,0 +1,25 @@
+name: Retire v1.0.1 only
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/retire-v101.yml']
+permissions: {}
+jobs:
+  retire:
+    if: github.event_name == 'push' && github.event.before == '23f58643f1fc4fdf506011287fb92b75cf4a1da6' && github.event.head_commit.message == 'Retire transitional v1.0.1'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retire the verified transitional release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v1.0.2
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v1.0.2" --jq .object.sha)" = '23f58643f1fc4fdf506011287fb92b75cf4a1da6'
+          test "$(gh api "repos/$GH_REPO/releases/tags/v1.0.1" --jq .id)" = 500272257
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v1.0.1" --jq .object.sha)" = cfaf314c4d5f3bee1c7afd4b7be35c5591731bb5
+          gh api --method DELETE "repos/$GH_REPO/releases/500272257"
+          gh api --method DELETE "repos/$GH_REPO/git/refs/tags/v1.0.1"
