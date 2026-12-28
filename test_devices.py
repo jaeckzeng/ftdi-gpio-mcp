@@ -17,16 +17,25 @@ class DeviceTests(unittest.TestCase):
         self.port = SimpleNamespace(device="COM7", serial_number="Ft123",vid=0x403,pid=0x6001)
         self.calls = []
         self.fail = None
+        self.actual = b"Ft123"
+        self.number = 7
 
     def driver(self, obj, name, *args):
         self.calls.append((name, args[1:] if name=="FT_SetBitMode" else ()))
         if name == self.fail:
             raise OSError(name)
-        if name == "FT_GetDeviceInfo":
+        if name == "FT_CreateDeviceInfoList":
+            args[0]._obj.value = 1
+        elif name == "FT_GetDeviceInfoDetail":
+            args[2]._obj.value = 5
+            args[5].value = self.actual
+        elif name == "FT_OpenEx":
+            self.assertEqual(args[0].value, self.actual)
+        elif name == "FT_GetDeviceInfo":
             args[1]._obj.value = 5
-            args[3].value = b"Ft123"
+            args[3].value = self.actual
         elif name == "FT_GetComPortNumber":
-            args[1]._obj.value = 7
+            args[1]._obj.value = self.number
         elif name == "FT_GetBitMode":
             args[1]._obj.value = 0x55
 
@@ -36,7 +45,28 @@ class DeviceTests(unittest.TestCase):
              patch.object(server,"os",SimpleNamespace(name="nt")), \
              patch.object(server.c,"WinDLL",create=True), \
              patch.object(server.D2XX,"call",lambda *args:driver(*args)):
-            return service.probe_device(self.port.device,"Ft123")
+            return service.probe_device(self.port.device,self.port.serial_number)
+
+    def test_windows_suffix(self):
+        self.port.device, self.number = "COM11", 11
+        self.actual = b"FT123456"
+        self.port.serial_number = "FT123456A"
+        self.assertEqual(self.probe(), 0x55)
+        self.calls.clear()
+        self.number = 12
+        with self.assertRaises(ValueError): self.probe()
+        self.assertNotIn("FT_SetBitMode", dict(self.calls))
+
+    def test_serial_selection(self):
+        resolve = devices.resolve_serial
+        self.assertEqual(resolve("FTA","COM1",[("FTA",5,0)]),"FTA")
+        for entries in [[], [("FTA",5,0),("FT",5,0)], [("FT",5,1)],
+                        [("FT",5,0)]*2, [("FT",4,0)], [("OTHER",5,0)]]:
+            with self.assertRaises(ValueError): resolve("FTA","COM1",entries)
+        with self.assertRaises(ValueError): resolve("FTA",None,[("FT",5,0)])
+        for blocked in ["FT","FTA"]:
+            devices.save_exclusions({blocked})
+            with self.assertRaises(ValueError): resolve("FTA","COM1",[("FT",5,0)])
 
     def test_exclude(self):
         devices.save_exclusions({"ft123"})

@@ -4,7 +4,7 @@ import ipaddress as ip
 import json
 import os
 from pathlib import Path
-from devices import check_allowed
+from devices import check_allowed, resolve_serial
 from control import Controller, PINS, validate_aliases
 from typing import Any, Literal
 
@@ -19,6 +19,7 @@ class D2XX:
         if os.name != "nt" or not serial or not serial.isascii() or not serial.isalnum():
             raise ValueError("Windows and an alphanumeric FT232R serial number required")
         self.dll = c.WinDLL("ftd2xx.dll", winmode=0x800)  # System32
+        serial = resolve_serial(serial, com, self.enumerate_devices())
         self.handle = c.c_void_p()
         self.call("FT_OpenEx", c.c_char_p(serial.encode()), 1, c.byref(self.handle))
         self.changed = False
@@ -45,6 +46,17 @@ class D2XX:
         except BaseException:
             self.close()
             raise
+
+    def enumerate_devices(self):
+        count = c.c_uint32()
+        self.call("FT_CreateDeviceInfoList", c.byref(count))
+        for index in range(count.value):
+            flags, kind, ident, loc = (c.c_uint32() for _ in range(4))
+            sn, desc = c.create_string_buffer(64), c.create_string_buffer(256)
+            handle = c.c_void_p()
+            self.call("FT_GetDeviceInfoDetail", index, c.byref(flags), c.byref(kind),
+                      c.byref(ident), c.byref(loc), sn, desc, c.byref(handle))
+            yield sn.value.decode("ascii", errors="replace"), kind.value, flags.value
 
     def call(self, name, *args):
         status = getattr(self.dll, name)(*args)
