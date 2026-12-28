@@ -18,6 +18,8 @@ class DeviceTests(unittest.TestCase):
         self.calls = []
         self.fail = None
         self.actual = b"Ft123"
+        self.kind = 5
+        self.location = 401
         self.number = 7
 
     def driver(self, obj, name, *args):
@@ -27,12 +29,16 @@ class DeviceTests(unittest.TestCase):
         if name == "FT_CreateDeviceInfoList":
             args[0]._obj.value = 1
         elif name == "FT_GetDeviceInfoDetail":
-            args[2]._obj.value = 5
+            args[2]._obj.value = self.kind
+            args[3]._obj.value = 0x04036001
+            args[4]._obj.value = self.location
             args[5].value = self.actual
         elif name == "FT_OpenEx":
-            self.assertEqual(args[0].value, self.actual)
+            self.assertEqual(args[0].value, self.actual or self.location)
+            self.assertEqual(args[1], 1 if self.actual else 4)
         elif name == "FT_GetDeviceInfo":
-            args[1]._obj.value = 5
+            args[1]._obj.value = self.kind
+            args[2]._obj.value = 0x04036001
             args[3].value = self.actual
         elif name == "FT_GetComPortNumber":
             args[1]._obj.value = self.number
@@ -46,6 +52,22 @@ class DeviceTests(unittest.TestCase):
              patch.object(server.c,"WinDLL",create=True), \
              patch.object(server.D2XX,"call",lambda *args:driver(*args)):
             return service.probe_device(self.port.device,self.port.serial_number)
+
+    def test_bm(self):
+        self.kind = 0
+        self.assertEqual(self.probe(), 0x55)
+        self.actual = b""
+        self.port.serial_number = "6"
+        self.assertEqual(self.probe(), 0x55)
+        self.assertNotIn("FT_Write", dict(self.calls))
+        self.calls.clear()
+        self.number = 8
+        with self.assertRaises(ValueError): self.probe()
+        self.assertNotIn("FT_SetBitMode", dict(self.calls))
+        self.calls.clear()
+        self.location = 0
+        with self.assertRaises(ValueError): self.probe()
+        self.assertNotIn("FT_OpenEx", dict(self.calls))
 
     def test_windows_suffix(self):
         self.port.device, self.number = "COM11", 11

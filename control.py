@@ -35,7 +35,7 @@ class Controller:
         self.latch = 0
         self.lock = Lock()
         self.raw = None
-        self.last = {"MCP 读":"等待调用", "MCP 写":"等待调用", "本机":"等待操作"}
+        self.history = ()
         self.error = ""
         self.commands = SimpleQueue()
         self.done = Event()
@@ -43,7 +43,9 @@ class Controller:
 
     def note(self, source, text):
         if source:
-            self.last[source] = strftime("%H:%M:%S") + "   " + text
+            # Publish a complete snapshot without making the UI wait on USB I/O.
+            line = f"{strftime('%H:%M:%S')}   {source}   {text}"
+            self.history = (line,) + self.history[:99]
 
     def read(self, source="MCP 读"):
         with self.lock:

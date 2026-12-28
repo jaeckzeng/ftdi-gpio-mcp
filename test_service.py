@@ -55,8 +55,14 @@ try:
         time.sleep(.02)
     assert ctrl.raw==5
     assert ctrl.read()["levels"]["TXD"]==1
-    assert "TXD" in ctrl.last["MCP 写"] and "RTS" in ctrl.last["本机"]
-    assert "0x05" in ctrl.last["MCP 读"]
+    assert len(ctrl.history) == 3
+    assert "MCP 读" in ctrl.history[0] and "0x05" in ctrl.history[0]
+    assert "本机" in ctrl.history[1] and "RTS" in ctrl.history[1]
+    assert "MCP 写" in ctrl.history[2] and "TXD" in ctrl.history[2]
+    for i in range(105):
+        ctrl.note("本机", str(i))
+    assert len(ctrl.history) == 100
+    assert ctrl.history[0].endswith("  104") and ctrl.history[-1].endswith("  5")
 finally:
     ctrl.close()
 print("Shared control PASS")

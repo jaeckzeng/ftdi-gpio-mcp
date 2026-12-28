@@ -47,6 +47,6 @@ def resolve_serial(serial, com, entries):
         raise ValueError("对应的 Windows 序列号已排除。")
     if flags & 1:
         raise ValueError("D2XX 设备已打开，请先关闭占用串口的程序。")
-    if kind != 5:
-        raise ValueError("驱动报告的设备类型不匹配，请确认是 FT232R。")
+    if kind not in (0, 5):
+        raise ValueError("驱动报告的设备类型不匹配，请确认是 FT232R 或 BM 系列。")
     return actual

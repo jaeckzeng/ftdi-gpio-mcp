@@ -4,7 +4,7 @@ import ipaddress as ip
 import json
 import os
 from pathlib import Path
-from devices import check_allowed, resolve_serial
+from devices import check_allowed, check_device, resolve_serial
 from control import Controller, PINS, validate_aliases
 from typing import Any, Literal
 
@@ -17,18 +17,31 @@ class D2XX:
     def __init__(self, serial, mask, com=None, *, probe=False):
         check_allowed(serial)
         if os.name != "nt" or not serial or not serial.isascii() or not serial.isalnum():
-            raise ValueError("Windows and an alphanumeric FT232R serial number required")
+            raise ValueError("Windows and an alphanumeric FTDI identifier required")
         self.dll = c.WinDLL("ftd2xx.dll", winmode=0x800)  # System32
-        serial = resolve_serial(serial, com, self.enumerate_devices())
+        entries = list(self.enumerate_devices())
         self.handle = c.c_void_p()
-        self.call("FT_OpenEx", c.c_char_p(serial.encode()), 1, c.byref(self.handle))
+        # Windows can expose the numeric prefix of a USB instance path as a serial.
+        if com and serial.isdigit() and not any(e[0] == serial for e in entries):
+            from serial.tools.list_ports import comports
+            check_device(comports(), com, serial)
+            anonymous = [e for e in entries if not e[0] and e[1] == 0 and e[3] == 0x04036001]
+            if len(anonymous) != 1 or not anonymous[0][4] or anonymous[0][2] & 1:
+                raise ValueError("无法唯一定位空序列号 BM 设备，请检查占用并只连接一个此类设备。")
+            expected_kind = 0
+            serial = ""
+            self.call("FT_OpenEx", c.c_void_p(anonymous[0][4]), 4, c.byref(self.handle))
+        else:
+            serial = resolve_serial(serial, com, (e[:3] for e in entries))
+            expected_kind = next(e[1] for e in entries if e[0] == serial)
+            self.call("FT_OpenEx", c.c_char_p(serial.encode()), 1, c.byref(self.handle))
         self.changed = False
         try:
             kind, ident = c.c_uint32(), c.c_uint32()
             sn, desc = c.create_string_buffer(64), c.create_string_buffer(256)
             self.call("FT_GetDeviceInfo", self.handle, c.byref(kind), c.byref(ident), sn, desc, None)
-            if kind.value != 5 or sn.value != serial.encode():
-                raise ValueError("驱动设备类型或序列号不匹配，请确认是 FT232R")
+            if kind.value != expected_kind or ident.value != 0x04036001 or sn.value != serial.encode():
+                raise ValueError("设备类型、VID/PID 或序列号不匹配")
             if com:
                 port = c.c_int32(-1)
                 self.call("FT_GetComPortNumber", self.handle, c.byref(port))
@@ -56,7 +69,7 @@ class D2XX:
             handle = c.c_void_p()
             self.call("FT_GetDeviceInfoDetail", index, c.byref(flags), c.byref(kind),
                       c.byref(ident), c.byref(loc), sn, desc, c.byref(handle))
-            yield sn.value.decode("ascii", errors="replace"), kind.value, flags.value
+            yield sn.value.decode("ascii", errors="replace"), kind.value, flags.value, ident.value, loc.value
 
     def call(self, name, *args):
         status = getattr(self.dll, name)(*args)

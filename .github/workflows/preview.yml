@@ -1,4 +1,4 @@
-name: Windows portable preview
+name: Windows portable release
 on:
   workflow_dispatch:
   push:
@@ -39,10 +39,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: portable
-      - name: Publish preview with checksum
+      - name: Publish stable release
+        if: github.event_name == 'push' && github.event.head_commit.message == 'Release v1.0.0'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum *.zip > SHA256SUMS.txt
-          gh release create "preview-${GITHUB_RUN_NUMBER}" *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "FTDI GPIO MCP · Windows x64 Preview ${GITHUB_RUN_NUMBER}" --notes "下载 ftdi-gpio-mcp-win64.zip 并完整解压，双击 FTDI-GPIO-MCP.exe。请保留 runtime 目录。未签名预览版，FT232R 实物测试待完成。 Extract the full ZIP before launching the EXE. No Python installation required."
+          gh release create v1.0.0 *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "FTDI GPIO MCP v1.0.0 · Windows x64" --notes "首个正式版。支持 FT232R 和 BM 系列、桌面 GPIO 控制、MCP 读写、引脚别名和最近 100 条操作记录。无序列号 BM 请只连接一块，并核对 COM 口。下载 ftdi-gpio-mcp-win64.zip 并完整解压，双击 FTDI-GPIO-MCP.exe，保留 runtime 目录。未签名，无需安装 Python。"
+      - name: Publish preview with checksum
+        if: github.event_name != 'push' || github.event.head_commit.message != 'Release v1.0.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum *.zip > SHA256SUMS.txt
+          gh release create "preview-${GITHUB_RUN_NUMBER}" *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "FTDI GPIO MCP · Windows x64 Preview ${GITHUB_RUN_NUMBER}" --notes "下载 ftdi-gpio-mcp-win64.zip 并完整解压，双击 FTDI-GPIO-MCP.exe。请保留 runtime 目录。未签名预览版。 Extract the full ZIP before launching the EXE. No Python installation required."

@@ -18,7 +18,7 @@ from devices import exclusions, save_exclusions
 from threading import Thread
 from control import PINS, validate_aliases
 
-TITLE = "FTDI GPIO MCP"
+TITLE = "FTDI GPIO MCP v1.0.0"
 
 def icon(active):
     bmp = wx.Bitmap(32,32)
@@ -73,14 +73,14 @@ class Frame(wx.Frame):
             t.SetFont(t.GetFont().Bold())
             t.SetForegroundColour("#126457")
             box.Add(t,0,wx.BOTTOM,self.FromDIP(8))
-        def row(label, *items):
+        def row(label, *items, bottom=9):
             line = wx.BoxSizer(wx.HORIZONTAL)
             if label:
                 t = wx.StaticText(p,label=label,size=self.FromDIP((92,-1)))
                 line.Add(t,0,wx.ALIGN_CENTER_VERTICAL)
             for i,obj in enumerate(items):
                 line.Add(obj, int(i==0), wx.ALIGN_CENTER_VERTICAL|wx.RIGHT,self.FromDIP(5))
-            box.Add(line,0,wx.EXPAND|wx.BOTTOM,self.FromDIP(9))
+            box.Add(line,0,wx.EXPAND|wx.BOTTOM,self.FromDIP(bottom))
         def btn(label,fn):
             b = wx.Button(p,label=label)
             b.Bind(wx.EVT_BUTTON,fn)
@@ -102,9 +102,15 @@ class Frame(wx.Frame):
             check = wx.CheckBox(p,label=name,size=self.FromDIP((83,-1)))
             check.SetValue(name in cfg.get("outputs",[]))
             self.pins.append(check)
-        row("输出引脚", *self.pins[:4])
-        row(" ",*self.pins[4:])
-        box.Add(wx.StaticText(p,label="未勾选的引脚为输入。真机启动时输出设为低电平，串口暂停使用。"),0,wx.BOTTOM,18)
+        pin_grid = wx.GridSizer(rows=2, cols=4, vgap=self.FromDIP(9), hgap=self.FromDIP(5))
+        for check in self.pins:
+            pin_grid.Add(check, 0, wx.EXPAND)
+        pin_row = wx.BoxSizer(wx.HORIZONTAL)
+        pin_row.Add(wx.StaticText(p, label="输出引脚", size=self.FromDIP((92, -1))))
+        pin_row.Add(pin_grid, 1, wx.EXPAND | wx.RIGHT, self.FromDIP(5))
+        box.Add(pin_row, 0, wx.EXPAND | wx.BOTTOM, self.FromDIP(9))
+        box.Add(wx.StaticText(p,label="未勾选的引脚为输入。真机启动时输出设为低电平，串口暂停使用。"),0,wx.BOTTOM,self.FromDIP(18))
+        box.AddStretchSpacer()
         section("HTTP 监听与访问权限")
         ips = ["127.0.0.1"]
         try:
@@ -120,7 +126,8 @@ class Frame(wx.Frame):
         self.token = wx.TextCtrl(p,style=wx.TE_PASSWORD)
         generate = btn("生成",lambda e:self.token.SetValue(secrets.token_urlsafe(32)))
         row("访问令牌", self.token, generate, btn("复制",lambda e:self.copy(self.token.Value)))
-        box.Add(wx.StaticText(p,label="局域网需令牌。仅在可信网络使用 HTTP，退出程序后令牌清除。"),0,wx.BOTTOM,18)
+        box.Add(wx.StaticText(p,label="局域网需令牌。仅在可信网络使用 HTTP，退出程序后令牌清除。"),0,wx.BOTTOM,self.FromDIP(18))
+        box.AddStretchSpacer()
         section("服务状态")
         self.status = wx.StaticText(p,label="已停止")
         box.Add(self.status,0,wx.BOTTOM,8)
@@ -129,7 +136,7 @@ class Frame(wx.Frame):
         self.startbtn = btn("保存并启动",self.start)
         self.stopbtn = btn("停止服务",self.stop)
         self.stopbtn.Disable()
-        row("",self.startbtn,self.stopbtn,btn("最小化到托盘",self.hide),btn("退出",self.quit))
+        row("",self.startbtn,self.stopbtn,btn("最小化到托盘",self.hide),btn("退出",self.quit),bottom=0)
         outer.Add(wx.StaticLine(p,style=wx.LI_VERTICAL),0,wx.EXPAND|wx.TOP|wx.BOTTOM,self.FromDIP(18))
         box = wx.BoxSizer(wx.VERTICAL)
         outer.Add(box,0,wx.EXPAND|wx.ALL,self.FromDIP(18))
@@ -161,12 +168,12 @@ class Frame(wx.Frame):
         box.Add(grid,0,wx.BOTTOM,self.FromDIP(12))
         self.health = wx.StaticText(p,label="未连接",size=self.FromDIP((303,-1)),style=wx.ST_NO_AUTORESIZE)
         box.Add(self.health,0,wx.BOTTOM,self.FromDIP(12))
-        section("最近操作")
-        self.history = {}
-        for source in ("MCP 读","MCP 写","本机"):
-            label = wx.StaticText(p,label=source+"   —",size=self.FromDIP((315,-1)),style=wx.ST_NO_AUTORESIZE)
-            self.history[source] = label
-            box.Add(label,0,wx.BOTTOM,6)
+        section("最近操作（最新 100 条）")
+        self.history = wx.ListBox(p, style=wx.LB_SINGLE | wx.LB_ALWAYS_SB | wx.LB_HSCROLL)
+        self.history.SetMinSize((grid.GetMinSize().width,
+                                 7 * self.history.GetCharHeight() + self.FromDIP(30)))
+        self.history_rows = ()
+        box.Add(self.history, 1, wx.EXPAND)
         self.fields = [self.device,refresh,self.probe_btn,self.exclude_btn,self.manage_btn,*self.pins,*self.alias_fields.values(),self.host,self.port,self.allow,self.token,generate,self.startbtn]
         p.SetSizerAndFit(outer)
         wrap = wx.BoxSizer(wx.VERTICAL)
@@ -248,7 +255,7 @@ class Frame(wx.Frame):
             try:
                 raw = probe_device(com,sn)
                 levels = "   ".join(f"{pin}={(raw>>i)&1}" for i,pin in enumerate(PINS))
-                result = (f"{com}（{sn}）  ·  FT_DEVICE_232R\n全输入读取成功，已复位模式并关闭设备。"
+                result = (f"{com}（{sn}）  ·  FTDI GPIO\n全输入读取成功，已复位模式并关闭设备。"
                           f"\n采样值 0x{raw:02X}\n{levels}\n未测试输出驱动能力或芯片真伪。")
                 wx.CallAfter(self.probe_done,com,True,result)
             except Exception as exc:
@@ -280,7 +287,8 @@ class Frame(wx.Frame):
                 if (port.vid,port.pid) != (0x0403,0x6001) or not sn or sn.upper() in blocked:
                     continue
                 self.devices.append((port.device,sn))
-                self.device.Append(f"{port.device}   ·   FTDI 0403:6001   ·   {sn}")
+                label = f"系统标识 {sn}（可能无序列号）" if sn.isdigit() else sn
+                self.device.Append(f"{port.device}   ·   FTDI 0403:6001   ·   {label}")
                 if sn==self.saved.get("serial") and port.device==self.saved.get("com"):
                     self.device.SetSelection(len(self.devices)-1)
             self.status.SetLabel(f"已停止   ·   发现 {len(self.devices)-1} 个候选设备   ·   已排除 {len(blocked)} 个序列号")
@@ -306,7 +314,7 @@ class Frame(wx.Frame):
             cfg = dict(com=com,serial=sn,mode="d2xx" if sn else "mock",outputs=pins, aliases=aliases,
                        listen=str(host),port=self.port.Value,allow=nets)
             if sn:
-                msg = f"请确认 {com}（{sn}）是 GPIO 专用的 FT232R。\n将暂停串口功能，以下输出初始化为低电平。\n{', '.join(pins) or '无输出'}\n确认启动？"
+                msg = f"请确认 {com}（{sn}）是 GPIO 专用的 FT232R 或 BM 系列设备。\n将暂停串口功能，以下输出初始化为低电平。\n{', '.join(pins) or '无输出'}\n确认启动？"
                 if wx.MessageBox(msg,TITLE,wx.YES_NO|wx.NO_DEFAULT|wx.ICON_WARNING,self)!=wx.YES:
                     return
             self.running = False
@@ -323,6 +331,26 @@ class Frame(wx.Frame):
         if w and self.running and not w.cancel.is_set() and pin in w.cfg["outputs"]:
             w.controller.commands.put((pin,level))
 
+    def update_history(self, rows):
+        previous = self.history_rows
+        if rows is previous:
+            return
+        # Anchor a scrolled view even when identical operations share a timestamp.
+        top = max(0, self.history.GetTopItem())
+        selected = self.history.GetSelection()
+        shift = next((i for i, line in enumerate(rows)
+                      if previous and line is previous[0]), len(rows))
+        self.history.Freeze()
+        try:
+            self.history.SetItems(list(rows))
+            if selected >= 0 and selected + shift < len(rows):
+                self.history.SetSelection(selected + shift)
+            if rows:
+                self.history.SetFirstItem(min(top + shift, len(rows)-1) if top else 0)
+            self.history_rows = rows
+        finally:
+            self.history.Thaw()
+
     def update_panel(self,ctrl):
         raw = ctrl.raw if ctrl else None
         for i,(pin,(direction,label,buttons)) in enumerate(self.lights.items()):
@@ -336,10 +364,7 @@ class Frame(wx.Frame):
         msg = "未连接"
         if ctrl:
             msg = "读取失败，请检查设备" if ctrl.error else ("模拟电平" if ctrl.mode=="mock" else "引脚采样") + "   ·   每 300 ms 刷新"
-            for source,label in self.history.items():
-                text = source+"   "+ctrl.last[source]
-                label.SetLabel(text)
-                label.SetToolTip(text)
+            self.update_history(ctrl.history)
         self.health.SetLabel(msg)
         self.health.SetToolTip(ctrl.error if ctrl else "")
 

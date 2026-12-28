@@ -1,10 +1,10 @@
 # FTDI GPIO MCP
 
-**Control FT232R GPIO on Windows from a desktop panel or an MCP client over Streamable HTTP.** Select a COM port, protect your debug adapter by serial number, and monitor pin levels and recent writes from the system tray app.
+**Control FT232R and BM GPIO on Windows from a desktop panel or an MCP client over Streamable HTTP.** Select a COM port, protect your debug adapter by serial number, and monitor pin levels and recent writes from the system tray app.
 
-用同一个 Windows 桌面程序手动控制 FT232R，或让支持 MCP 的客户端读写引脚。比如，电脑接着两块 USB 转串口板时，可以保留一块接收调试日志，另一块用作 GPIO。先按序列号排除调试板，再选择 GPIO 板。
+用同一个 Windows 桌面程序手动控制 FT232R 或 BM 模块，或让支持 MCP 的客户端读写引脚。比如，电脑接着两块 USB 转串口板时，可以保留一块接收调试日志，另一块用作 GPIO。先按序列号排除调试板，再选择 GPIO 板。
 
-**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/preview-4/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
+**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/v1.0.0/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
 
 完整解压后双击 `FTDI-GPIO-MCP.exe`，保留同目录的 `runtime` 文件夹。无需另外安装 Python。请先用模拟设备试运行。
 
@@ -14,7 +14,7 @@
 
 [快速开始](#快速开始) · [连接硬件](#连接硬件) · [MCP 接口](#mcp-接口) · [English guide](docs/english.md)
 
-> **预览版** · 目标环境为 Windows 10/11 x64 和 FT232R。Windows 自动构建及模拟测试已通过，桌面交互和 FT232R 实物电平尚待真机验证。
+> **v1.0.0 正式版** · Windows 10/11 x64，未签名。支持 FT232R 和 D2XX 报告为 BM 的兼容模块。无序列号 BM 仅支持 Windows 提供数字标识且唯一可定位的设备。程序按 USB 位置打开，再核对 COM 号。数字标识可能随插拔变化，排除规则和别名不能可靠区分此类模块，请只连接一块并核对接线。
 
 ![FTDI GPIO MCP 桌面面板，左侧是设备和 HTTP 设置，右侧是引脚控制和操作记录](docs/desktop.png)
 
@@ -63,15 +63,15 @@ py -3.12 -m venv .venv
 
 MCP 工具描述会列出当前引脚、别名和方向。`gpio_read` 的 `levels` 保留原名，`aliases` 返回映射，例如 `{"TXD":"update","RXD":"ready"}`。配置后，`gpio_write` 的 `{"pin":"update","level":1}` 与 `{"pin":"TXD","level":1}` 等效。命令行版可在 `config.json` 中设置同名的 `aliases` 对象。
 
-本机按钮与 MCP 共用一个设备，写入按执行顺序生效。写入结果表示请求值，实际电平请用 `gpio_read` 读取。面板约每 300 ms 采样一次，可能漏掉短脉冲。最近一次 MCP 读取、MCP 写入与本机写入分别显示。
+本机按钮与 MCP 共用一个设备，写入按执行顺序生效。写入结果表示请求值，实际电平请用 `gpio_read` 读取。面板约每 300 ms 采样一次，可能漏掉短脉冲。最近操作按时间倒序保留本次服务的 100 条 MCP 读写和本机写入，自动采样不计入。
 
 ## 连接硬件
 
-如果旧版显示 `FT_OpenEx failed with FT_STATUS 2`，请更新到 Preview 4 或更新版本。Windows 报告的序列号有时比 D2XX 多一个尾缀 A。桌面版会比对两边的枚举结果，只有唯一匹配且打开后 COM 号一致才切换模式。保留原有排除列表和别名，无需改 EEPROM 或手动去掉 A。
+如果旧版显示 `FT_OpenEx failed with FT_STATUS 2`，请更新到 v1.0.0 或更新版本。Windows 报告的序列号有时比 D2XX 多一个尾缀 A。桌面版会比对两边的枚举结果，只有唯一匹配且打开后 COM 号一致才切换模式。保留原有排除列表和别名，无需改 EEPROM 或手动去掉 A。
 
-1. 安装 [FTDI D2XX 和 VCP 驱动](https://ftdichip.com/drivers/d2xx-drivers/)。桌面仅列出提供 COM 口、带序列号且 VID/PID 为 0403:6001 的候选设备。刷新不会切换模式。请核对实际芯片和接线。
+1. 安装 [FTDI D2XX 和 VCP 驱动](https://ftdichip.com/drivers/d2xx-drivers/)。桌面仅列出提供 COM 口、带系统标识且 VID/PID 为 0403:6001 的候选设备。刷新不会切换模式。请核对实际芯片和接线。
 2. 停止服务后选择调试串口，点「加入排除列表」。序列号不区分大小写，换 COM 号后仍生效，同号设备全部排除。「管理排除列表」可解除排除，无需插入设备。列表在当前用户的 %LOCALAPPDATA%\\FTDI-GPIO-MCP\\excluded.json 中。此设置限制本程序后续打开设备，无法阻止其他程序访问。
-3. 选中 GPIO 专用 FT232R，断开负载，关闭占用该口的程序。点击「检测设备」并确认。程序核对 COM 口、序列号和 D2XX 类型，进入全输入异步 Bit Bang，采样一次，随后尝试复位至 UART 并关闭。检测不会发送 FT_Write，不会启动 HTTP，也无法鉴别真伪或验证输出驱动。
+3. 选中 GPIO 专用 FT232R 或 BM 模块，断开负载，关闭占用该口的程序。点击「检测设备」并确认。程序核对 COM 口、序列号和 D2XX 类型，进入全输入异步 Bit Bang，采样一次，随后尝试复位至 UART 并关闭。检测不会发送 FT_Write，不会启动 HTTP，也无法鉴别真伪或验证输出驱动。
 4. 确认 VCCIO 兼容并共地。先全输入试读，再配置输出。启动时输出初始目标为低电平。模式切换、关闭和掉电可能出现电平变化。避免输出相连，不用于安全关键负载。断开 MCP 或隐藏窗口不会复位输出。服务运行时无法修改排除列表或执行检测。
 
 ## 网络和后台
