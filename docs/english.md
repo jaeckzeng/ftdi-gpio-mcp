@@ -2,11 +2,11 @@
 
 Use the desktop panel and a Streamable HTTP MCP client to control one FT232R or BM adapter. Both use the same device handle. The panel shows pin levels and the last 100 MCP reads, MCP writes and local writes combined, newest first.
 
-**[Download the Windows x64 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/v1.0.1/ftdi-gpio-mcp-win64.zip)** · [Releases and checksums](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
+**[Download the Windows x64 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/v1.0.2/ftdi-gpio-mcp-win64.zip)** · [Releases and checksums](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
 
 Extract the entire ZIP and run `FTDI-GPIO-MCP.exe` with the `runtime` directory beside it. Python is bundled.
 
-**v1.0.1** · Unsigned Windows x64 portable release. Choose Simplified Chinese or English under Language. The app remembers your choice. For a BM adapter without a serial, connect only one such adapter. A numeric Windows identifier and a unique USB location are required. The COM port is verified before changing modes. Numeric IDs can change or be reused, so recheck exclusions and aliases after reconnecting.
+**v1.0.2** · Unsigned Windows x64 portable release. Choose Simplified Chinese or English under Language. The app remembers your choice. For a BM adapter without a serial, connect only one such adapter. A numeric Windows identifier and a unique USB location are required. The COM port is verified before changing modes. Numeric IDs can change or be reused, so recheck exclusions and aliases after reconnecting.
 
 ## Hardware
 

@@ -1,7 +1,7 @@
 import os, sys, json, secrets, socket, ipaddress, traceback
 from pathlib import Path
 
-TITLE = "FTDI GPIO MCP v1.0.1"
+TITLE = "FTDI GPIO MCP v1.0.2"
 restore_event = None
 
 if sys.platform == "win32":

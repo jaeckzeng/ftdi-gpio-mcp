@@ -27,10 +27,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify stable version
-        if: inputs.channel == 'stable'
+        if: inputs.channel == 'stable' || (github.event_name == 'push' && github.event.before == 'a697a4e25b87f0c5a413af112d6eee2e55822165' && github.event.head_commit.message == 'Release v1.0.2')
         shell: pwsh
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ inputs.version || 'v1.0.2' }}
         run: |
           if ($env:VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or
               (Get-Content desktop.py) -cnotcontains ('TITLE = "FTDI GPIO MCP ' + $env:VERSION + '"')) {
@@ -60,7 +60,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'preview' || inputs.channel == 'stable')
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && (inputs.channel == 'preview' || inputs.channel == 'stable')) || (github.event_name == 'push' && github.event.before == 'a697a4e25b87f0c5a413af112d6eee2e55822165' && github.event.head_commit.message == 'Release v1.0.2'))
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -73,12 +73,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          CHANNEL: ${{ inputs.channel }}
-          VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel || 'stable' }}
+          VERSION: ${{ inputs.version || 'v1.0.2' }}
           NOTES: ${{ inputs.notes }}
         run: |
           set -euo pipefail
           sha256sum --check SHA256SUMS.txt
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            NOTES="精简 Windows x64 便携包，移除第三方依赖附带的 C 头文件，避免解压时触发针对 .h 文件的自动加密规则。构建时检查成品 ZIP 并实际启动主窗口。
+
+          升级时请从托盘退出旧版，将 ZIP 完整解压到新目录，保留 runtime 文件夹。请勿覆盖旧目录，以免残留旧头文件。双击 FTDI-GPIO-MCP.exe 启动。未签名，无需安装 Python。
+
+          Removes unused C headers from the portable package. Extract into a fresh folder to avoid retaining old headers. Keep the runtime folder and launch FTDI-GPIO-MCP.exe."
+          fi
           if [[ "$CHANNEL" == stable ]]; then
             tag="$VERSION"
             flags=(--latest)

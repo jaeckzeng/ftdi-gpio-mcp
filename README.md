@@ -4,7 +4,7 @@
 
 用同一个 Windows 桌面程序手动控制 FT232R 或 BM 模块，或让支持 MCP 的客户端读写引脚。比如，电脑接着两块 USB 转串口板时，可以保留一块接收调试日志，另一块用作 GPIO。先按序列号排除调试板，再选择 GPIO 板。
 
-**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/v1.0.1/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
+**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/v1.0.2/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
 
 完整解压后双击 `FTDI-GPIO-MCP.exe`，保留同目录的 `runtime` 文件夹。无需另外安装 Python。请先用模拟设备试运行。
 
@@ -18,7 +18,7 @@ Choose Simplified Chinese or English under **界面语言 / Language** on the le
 
 [快速开始](#快速开始) · [连接硬件](#连接硬件) · [MCP 接口](#mcp-接口) · [English guide](docs/english.md)
 
-> **v1.0.1 正式版** · Windows 10/11 x64，未签名。支持 FT232R 和 D2XX 报告为 BM 的兼容模块。无序列号 BM 仅支持 Windows 提供数字标识且唯一可定位的设备。程序按 USB 位置打开，再核对 COM 号。数字标识可能随插拔变化，排除规则和别名不能可靠区分此类模块，请只连接一块并核对接线。
+> **v1.0.2 正式版** · Windows 10/11 x64，未签名。支持 FT232R 和 D2XX 报告为 BM 的兼容模块。无序列号 BM 仅支持 Windows 提供数字标识且唯一可定位的设备。程序按 USB 位置打开，再核对 COM 号。数字标识可能随插拔变化，排除规则和别名不能可靠区分此类模块，请只连接一块并核对接线。
 
 ![FTDI GPIO MCP 桌面面板，左侧是设备和 HTTP 设置，右侧是引脚控制和操作记录](docs/desktop.png)
 

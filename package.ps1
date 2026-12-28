@@ -18,6 +18,10 @@ Remove-Item dist/python.zip
 Remove-Item -LiteralPath "$rt/python312.zip"
 @('stdlib','.','win32','win32/lib') | Set-Content "$rt/python312._pth" -Encoding ascii
 python -m pip install --only-binary=:all: --no-compile --target $rt -r requirements-desktop.txt
+# Binary wheels include C development headers unused by the desktop runtime.
+$headers = @(Get-ChildItem -LiteralPath $rt -File -Recurse -Force | Where-Object Extension -EQ '.h')
+foreach ($header in $headers) { Remove-Item -LiteralPath $header.FullName }
+Write-Host "Removed $($headers.Count) development headers before testing."
 Copy-Item *.py -Destination $rt
 Copy-Item config.example.json "$rt/config.json"
 Copy-Item README.md,launcher.go -Destination $app
@@ -35,6 +39,12 @@ try {
     ./python.exe -B -X utf8 test_service.py
 } finally { Pop-Location }
 Compress-Archive -Path $app -DestinationPath dist/ftdi-gpio-mcp-win64.zip -Force
+
+$archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path dist/ftdi-gpio-mcp-win64.zip).Path)
+try {
+    $unexpected = @($archive.Entries | Where-Object Name -Like '*.h')
+    if ($unexpected.Count) { throw "Unexpected headers in ZIP: $($unexpected.FullName -join ', ')" }
+} finally { $archive.Dispose() }
 
 # Exercise the shipped GUI entry point from a clean extraction, not python.exe.
 $qa = Join-Path $env:TEMP ("ftdi-smoke-" + [guid]::NewGuid())
