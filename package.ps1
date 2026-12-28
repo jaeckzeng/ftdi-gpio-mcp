@@ -1,5 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
+    throw 'Packaging requires a GitHub-hosted Windows runner. Push the source and use Windows portable release.'
+}
 Set-Location $PSScriptRoot
 $app = 'dist/FTDI-GPIO-MCP'
 $rt = "$app/runtime"

@@ -1,9 +1,21 @@
 name: Windows portable release
 on:
-  workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/preview.yml', 'package.ps1', '*.py', 'tools/embed_icon.py', 'launcher.go', 'requirements*.txt', 'docs/clients/**']
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: '发布渠道（build 仅生成开发包）'
+        type: choice
+        options: [build, preview, stable]
+        default: build
+        required: true
+      version:
+        description: '正式版填写主窗口版本，例如 v1.0.2'
+        type: string
+      notes:
+        description: '发布说明（留空自动生成）'
+        type: string
 permissions:
   contents: read
 jobs:
@@ -14,6 +26,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify stable version
+        if: inputs.channel == 'stable'
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or
+              (Get-Content desktop.py) -cnotcontains ('TITLE = "FTDI GPIO MCP ' + $env:VERSION + '"')) {
+            throw 'The release version must match the desktop title.'
+          }
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -21,47 +43,57 @@ jobs:
         with:
           go-version: '1.25.x'
           cache: false
-      - name: Assemble portable app
+      - name: Build, test and verify the extracted EXE
         shell: pwsh
-        run: ./package.ps1
+        run: |
+          ./package.ps1
+          $zip = Get-Item dist/ftdi-gpio-mcp-win64.zip
+          $hash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($zip.Name)" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          "Commit $env:GITHUB_SHA / SHA-256 $hash" >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with:
-          name: portable
-          path: dist/*.zip
+          name: portable-${{ github.sha }}
+          path: |
+            dist/ftdi-gpio-mcp-win64.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'preview' || inputs.channel == 'stable')
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: portable
-      - name: Publish stable release
-        if: github.event_name == 'push' && github.event.head_commit.message == 'Release v1.0.1'
+          name: portable-${{ github.sha }}
+      - name: Verify and publish the tested ZIP
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
         run: |
-          sha256sum *.zip > SHA256SUMS.txt
-          # Only replace the original v1.0.1, after the new ZIP passed the GUI check.
-          if [ "$(gh api "repos/$GH_REPO/releases/tags/v1.0.1" --jq .id)" = "500259953" ]; then
-            test "$(gh api "repos/$GH_REPO/git/ref/tags/v1.0.1" --jq .object.sha)" = "8f653e8caf681221a9973049859dccdba429c2dd"
-            gh api --method DELETE "repos/$GH_REPO/releases/500259953"
-            gh api --method DELETE "repos/$GH_REPO/git/refs/tags/v1.0.1"
+          set -euo pipefail
+          sha256sum --check SHA256SUMS.txt
+          if [[ "$CHANNEL" == stable ]]; then
+            tag="$VERSION"
+            flags=(--latest)
+          else
+            tag="preview-$GITHUB_RUN_NUMBER"
+            flags=(--prerelease --latest=false)
           fi
-          gh release create v1.0.1 *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "FTDI GPIO MCP v1.0.1 · Windows x64" --notes "新增简体中文与 English 即时切换，自动记住语言偏好。修复 Windows 11 固定任务栏后打开 Python 终端或图标丢失的问题。再次启动或单击托盘图标即可唤回原窗口，后台服务保持运行。
-
-          升级时请先从托盘退出旧版，完整解压 ftdi-gpio-mcp-win64.zip 并保留 runtime 目录。取消固定旧图标，重新固定新版 FTDI-GPIO-MCP.exe。Windows 10/11 x64 便携版，未签名，无需安装 Python。
-
-          Switch between English and Simplified Chinese without restarting. Pin the new EXE once after upgrading. Launching it again restores the existing window and keeps the service running."
-      - name: Publish preview with checksum
-        if: github.event_name != 'push' || github.event.head_commit.message != 'Release v1.0.1'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          sha256sum *.zip > SHA256SUMS.txt
-          gh release create "preview-${GITHUB_RUN_NUMBER}" *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "FTDI GPIO MCP · Windows x64 Preview ${GITHUB_RUN_NUMBER}" --notes "下载 ftdi-gpio-mcp-win64.zip 并完整解压，双击 FTDI-GPIO-MCP.exe。请保留 runtime 目录。未签名预览版。 Extract the full ZIP before launching the EXE. No Python installation required."
+          if gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref' | grep -Fx "refs/tags/$tag"; then
+            echo "Tag $tag already exists. Choose a new version."
+            exit 1
+          fi
+          if [[ -n "$NOTES" ]]; then
+            flags+=(--notes "$NOTES")
+          else
+            flags+=(--generate-notes)
+          fi
+          gh release create "$tag" ftdi-gpio-mcp-win64.zip SHA256SUMS.txt --target "$GITHUB_SHA" \
+            --title "FTDI GPIO MCP $tag · Windows x64" "${flags[@]}"
