@@ -4,7 +4,7 @@
 
 用同一个 Windows 桌面程序手动控制 FT232R，或让支持 MCP 的客户端读写引脚。比如，电脑接着两块 USB 转串口板时，可以保留一块接收调试日志，另一块用作 GPIO。先按序列号排除调试板，再选择 GPIO 板。
 
-**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/preview-3/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
+**[下载 Windows x64 便携版 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/preview-4/ftdi-gpio-mcp-win64.zip)** · [版本记录与校验文件](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
 
 完整解压后双击 `FTDI-GPIO-MCP.exe`，保留同目录的 `runtime` 文件夹。无需另外安装 Python。请先用模拟设备试运行。
 
@@ -66,6 +66,8 @@ MCP 工具描述会列出当前引脚、别名和方向。`gpio_read` 的 `level
 本机按钮与 MCP 共用一个设备，写入按执行顺序生效。写入结果表示请求值，实际电平请用 `gpio_read` 读取。面板约每 300 ms 采样一次，可能漏掉短脉冲。最近一次 MCP 读取、MCP 写入与本机写入分别显示。
 
 ## 连接硬件
+
+如果旧版显示 `FT_OpenEx failed with FT_STATUS 2`，请更新到 Preview 4 或更新版本。Windows 报告的序列号有时比 D2XX 多一个尾缀 A。桌面版会比对两边的枚举结果，只有唯一匹配且打开后 COM 号一致才切换模式。保留原有排除列表和别名，无需改 EEPROM 或手动去掉 A。
 
 1. 安装 [FTDI D2XX 和 VCP 驱动](https://ftdichip.com/drivers/d2xx-drivers/)。桌面仅列出提供 COM 口、带序列号且 VID/PID 为 0403:6001 的候选设备。刷新不会切换模式。请核对实际芯片和接线。
 2. 停止服务后选择调试串口，点「加入排除列表」。序列号不区分大小写，换 COM 号后仍生效，同号设备全部排除。「管理排除列表」可解除排除，无需插入设备。列表在当前用户的 %LOCALAPPDATA%\\FTDI-GPIO-MCP\\excluded.json 中。此设置限制本程序后续打开设备，无法阻止其他程序访问。

@@ -2,7 +2,7 @@
 
 Use the desktop panel and a Streamable HTTP MCP client to control one FT232R adapter. Both use the same device handle. The panel shows pin levels and the most recent MCP read, MCP write and local write separately.
 
-**[Download the Windows x64 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/preview-3/ftdi-gpio-mcp-win64.zip)** · [Releases and checksums](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
+**[Download the Windows x64 ZIP](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases/download/preview-4/ftdi-gpio-mcp-win64.zip)** · [Releases and checksums](https://github.com/jaeckzeng/ftdi-gpio-mcp/releases)
 
 Extract the entire ZIP and run `FTDI-GPIO-MCP.exe` with the `runtime` directory beside it. Python is bundled.
 
@@ -39,6 +39,8 @@ Stop the service, enter an English alias next to a pin and click **保存并启�
 If TXD is an output named `update`, both `{"pin":"update","level":1}` and `{"pin":"TXD","level":1}` work with `gpio_write`. Tool descriptions list the active mappings and directions. `gpio_read` returns the mapping in `aliases` and keeps physical names in `levels`. Naming an input never enables writes. Reconnect clients that cache tool descriptions after changing aliases.
 
 ## Connect an FT232R
+
+Preview 4 handles an extra trailing A in a Windows COM serial by matching the D2XX inventory and checking the COM number before changing modes. Do not edit the EEPROM or strip suffixes manually.
 
 Install the [FTDI drivers](https://ftdichip.com/drivers/d2xx-drivers/) with a virtual COM port and D2XX support. Only candidates reporting USB ID 0403:6001 and a serial number appear in the desktop list. Confirm the actual part and wiring before proceeding.
 
